@@ -21,7 +21,10 @@ type SortDirection = 'asc' | 'desc'
 export function WorkoutTable({ sessions, onEdit, onDelete }: WorkoutTableProps) {
   const [sortField, setSortField] = useState<SortField>('date')
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc')
+  const [page, setPage] = useState(0)
+  const pageSize = 25
   const sortBy = (field: SortField) => {
+    setPage(0)
     setSortDirection(sortField === field && sortDirection === 'asc' ? 'desc' : 'asc')
     setSortField(field)
   }
@@ -83,6 +86,10 @@ export function WorkoutTable({ sessions, onEdit, onDelete }: WorkoutTableProps) 
     })
   }, [filteredSessions, sortField, sortDirection])
 
+  const pageCount = Math.max(1, Math.ceil(sortedSessions.length / pageSize))
+  const currentPage = Math.min(page, pageCount - 1)
+  const visibleSessions = sortedSessions.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
+
   if (sessions.length === 0) {
     return (
       <div className="p-6 text-center text-gray-500">
@@ -99,7 +106,7 @@ export function WorkoutTable({ sessions, onEdit, onDelete }: WorkoutTableProps) 
           <button
             role="radio"
             aria-checked={activityFilter === null}
-            onClick={() => setActivityFilter(null)}
+            onClick={() => { setActivityFilter(null); setPage(0) }}
             className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
               activityFilter === null
                 ? 'bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 ring-2 ring-indigo-500'
@@ -113,7 +120,7 @@ export function WorkoutTable({ sessions, onEdit, onDelete }: WorkoutTableProps) 
               key={activity}
               role="radio"
               aria-checked={activityFilter === activity}
-              onClick={() => setActivityFilter(activityFilter === activity ? null : activity)}
+              onClick={() => { setActivityFilter(activityFilter === activity ? null : activity); setPage(0) }}
               className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
                 activityFilter === activity
                   ? 'bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 ring-2 ring-indigo-500'
@@ -150,7 +157,7 @@ export function WorkoutTable({ sessions, onEdit, onDelete }: WorkoutTableProps) 
             </tr>
           </thead>
           <tbody>
-            {sortedSessions.map((session) => (
+            {visibleSessions.map((session) => (
               <tr key={session.id} className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
                 <td className="py-2 sm:py-3 px-2 text-xs sm:text-sm text-gray-900 dark:text-gray-100 whitespace-nowrap">
                   <span className="sm:hidden">{format(workoutCalendarDate(session.date), 'M/d/yy')}</span>
@@ -219,6 +226,13 @@ export function WorkoutTable({ sessions, onEdit, onDelete }: WorkoutTableProps) 
           </tbody>
         </table>
       </div>
+      {pageCount > 1 && (
+        <nav aria-label="Workout history pages" className="flex items-center justify-between gap-4 mt-4 text-sm">
+          <button type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)} className="px-3 py-2 rounded border disabled:opacity-40">Previous</button>
+          <span aria-live="polite">Page {currentPage + 1} of {pageCount}</span>
+          <button type="button" disabled={currentPage === pageCount - 1} onClick={() => setPage(currentPage + 1)} className="px-3 py-2 rounded border disabled:opacity-40">Next</button>
+        </nav>
+      )}
     </div>
   )
 }

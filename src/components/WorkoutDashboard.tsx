@@ -4,20 +4,28 @@ import { workoutCalendarDate, workoutDay } from '@/lib/calendar'
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { WorkoutTable } from './WorkoutTable'
-import { WorkoutForm } from './WorkoutForm'
+import dynamic from 'next/dynamic'
 import { MonthlySummary } from './MonthlySummary'
 import { ClientProgressChart } from './ClientProgressChart'
 import { GoalTracker } from './GoalTracker'
-import { GoalModal } from './GoalModal'
 import { WorkoutSummary } from './WorkoutSummary'
 import { DashboardHeader } from './DashboardHeader'
-import { SettingsModal } from './SettingsModal'
 import { Plus, X, Target, Check } from 'lucide-react'
 import { applyDefaultMileage, applyWorkoutMultipliers } from '../utils/workoutMultipliers'
 import { useSettings } from '../context/SettingsContext'
 import { parseTonalOCR } from '../utils/tonalOCR'
 import { fetchGoalsFromAPI, saveGoalToAPI, saveGoalsToStorage } from '../utils/goalsApi'
 import type { WorkoutSession, WorkoutApiSession, Goal } from '@/types/workout'
+
+const WorkoutForm = dynamic(() => import('./WorkoutForm').then(m => m.WorkoutForm), {
+  loading: () => <p role="status">Loading workout form…</p>,
+})
+const GoalModal = dynamic(() => import('./GoalModal').then(m => m.GoalModal), {
+  loading: () => <p role="status">Loading goal editor…</p>,
+})
+const SettingsModal = dynamic(() => import('./SettingsModal').then(m => m.SettingsModal), {
+  loading: () => <p role="status">Loading settings…</p>,
+})
 
 // Re-export types for backward compatibility with existing imports
 export type { WorkoutSession, Goal, GoalProgress } from '@/types/workout'
@@ -118,13 +126,18 @@ export function WorkoutDashboard() {
     try {
       console.log('🔄 Loading workout data from API...')
       
-      // Fetch workouts from API
-      const response = await fetch('/api/workouts', { signal })
+      // Start independent requests together to avoid a network waterfall.
+      const [response, savedGoals] = await Promise.all([
+        fetch('/api/workouts', { signal }),
+        fetchGoalsFromAPI(signal),
+      ])
+      if (signal?.aborted) return
       if (!response.ok) {
         throw new Error(`Failed to fetch workouts: ${response.status}`)
       }
       
       const data = (await response.json()) as { workouts: WorkoutApiSession[] }
+      if (signal?.aborted) return
       console.log(`✅ Loaded ${data.workouts.length} workouts from API`)
       
       // Convert API data to WorkoutSession format
@@ -141,8 +154,7 @@ export function WorkoutDashboard() {
       
       setSessions(convertedSessions)
       
-      // Load goals from API (with localStorage fallback)
-      const savedGoals = await fetchGoalsFromAPI()
+      // Goals include the existing localStorage fallback.
       setGoals(savedGoals)
       
       // Also save to localStorage for offline access
@@ -764,19 +776,19 @@ export function WorkoutDashboard() {
         )}
         
         {/* Goal Modal */}
-        <GoalModal
+        {showGoalModal && <GoalModal
           defaultYear={currentYear}
           isOpen={showGoalModal}
           onClose={closeGoalModal}
           onSubmit={editingGoal ? handleEditGoal : handleCreateGoal}
           existingGoal={editingGoal}
-        />
+        />}
 
         {/* Settings Modal */}
-        <SettingsModal
+        {showSettings && <SettingsModal
           isOpen={showSettings}
           onClose={() => setShowSettings(false)}
-        />
+        />}
       </main>
     </div>
   )

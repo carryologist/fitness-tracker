@@ -3,7 +3,7 @@
 import { creditedMiles, creditedMinutes } from '@/utils/workoutTotals'
 import { workoutCalendarDate } from '@/lib/calendar'
 
-import React from 'react'
+import React, { useMemo } from 'react'
 import { WorkoutSession } from '@/types/workout'
 import { formatNumber } from '../utils/numberFormat'
 
@@ -20,19 +20,17 @@ export function MonthlySummary({ sessions, selectedMonths = [], onMonthToggle }:
   ]
 
   // Sessions are already filtered by year in the parent — just bucket by month
-  const monthlyStats = months.map((month, index) => {
-    const monthSessions = sessions.filter(session => {
-      const date = workoutCalendarDate(session.date)
-      return date.getMonth() === index
-    })
-
-    return {
-      sessions: monthSessions.length,
-      minutes: monthSessions.reduce((sum, s) => sum + creditedMinutes(s), 0),
-      miles: monthSessions.reduce((sum, s) => sum + creditedMiles(s), 0),
-      weight: monthSessions.reduce((sum, s) => sum + (s.weightLifted || 0), 0)
+  const monthlyStats = useMemo(() => {
+    const totals = Array.from({ length: 12 }, () => ({ sessions: 0, minutes: 0, miles: 0, weight: 0 }))
+    for (const session of sessions) {
+      const month = totals[workoutCalendarDate(session.date).getMonth()]
+      month.sessions += 1
+      month.minutes += creditedMinutes(session)
+      month.miles += creditedMiles(session)
+      month.weight += session.weightLifted || 0
     }
-  })
+    return totals
+  }, [sessions])
 
   return (
     <div className="bg-white dark:bg-gray-900 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">

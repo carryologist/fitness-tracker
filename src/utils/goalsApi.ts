@@ -32,9 +32,9 @@ export const loadGoalsFromStorage = (): Goal[] => {
 }
 
 // API functions for cross-device persistence
-export const fetchGoalsFromAPI = async (): Promise<Goal[]> => {
+export const fetchGoalsFromAPI = async (signal?: AbortSignal): Promise<Goal[]> => {
   try {
-    const response = await fetch('/api/goals')
+    const response = await fetch('/api/goals', { signal })
     if (!response.ok) throw new Error('Failed to fetch goals')
     const data = await response.json()
     return data.goals.map((goal: Goal & { createdAt: string; updatedAt: string }) => ({
@@ -43,6 +43,7 @@ export const fetchGoalsFromAPI = async (): Promise<Goal[]> => {
       updatedAt: new Date(goal.updatedAt)
     }))
   } catch (error) {
+    if (signal?.aborted) throw error
     console.error('Error fetching goals from API:', error)
     // Fallback to localStorage
     return loadGoalsFromStorage()

@@ -256,3 +256,30 @@ test('clearing a numeric goal input does not render NaN and cannot save invalid 
   assert.ok(renderer.root.findByProps({ role: 'alert' }))
   renderer.unmount()
 })
+
+test('history bounds rendered rows, sorts all pages, resets filters and clamps after deletion', async () => {
+  const { WorkoutTable } = load('src/components/WorkoutTable.tsx')
+  const rows = Array.from({ length: 60 }, (_, i) => ({
+    ...session('2026-10-01T12:00:00Z'), id: String(i), minutes: i + 1,
+    activity: i < 10 ? 'Walking' : 'Cycling',
+  }))
+  let table
+  await act(async () => { table = create(React.createElement(WorkoutTable, { sessions: rows })) })
+  const renderedRows = () => table.root.findByType('tbody').findAllByType('tr')
+  const next = () => table.root.findAllByType('button').find(b => text(b) === 'Next')
+  assert.equal(renderedRows().length, 25)
+  await act(async () => { table.root.findByProps({ 'aria-label': 'Sort by minutes' }).props.onClick() })
+  await act(async () => { next().props.onClick() })
+  assert.equal(Number(text(renderedRows()[0].findAllByType('td')[3])), 26)
+  await act(async () => { next().props.onClick() })
+  assert.equal(renderedRows().length, 10)
+  assert.equal(next().props.disabled, true)
+  await act(async () => { table.update(React.createElement(WorkoutTable, { sessions: rows.slice(0, 30) })) })
+  assert.equal(renderedRows().length, 5)
+  await act(async () => {
+    table.root.findAllByProps({ role: 'radio' }).find(b => text(b).includes('Walking')).props.onClick()
+  })
+  assert.equal(renderedRows().length, 10)
+  assert.equal(table.root.findAllByType('nav').length, 0)
+  table.unmount()
+})
