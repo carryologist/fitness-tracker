@@ -197,7 +197,7 @@ The same token also unlocks the existing REST routes (`/api/workouts`, `/api/goa
 
 ### Design Choices
 
-- **Raw rows, no precomputed aggregates.** Tools return database rows so the agent can do its own analysis. Add aggregating tools only if a specific agent struggles with the raw-data path.
+- **Recorded values, explicit calendar dates, no precomputed aggregates.** Workout tools preserve stored timestamps and values and add `workoutDate` and `timeZone`. Group by `workoutDate` in `America/Los_Angeles`, never the UTC date. Use server-side `year`/`quarter` or inclusive `startDate`/`endDate` filters and state the cutoff date when reporting totals. Add aggregating tools only if a specific agent struggles with the raw-data path.
 - **Sync tools wrap existing REST endpoints** via `fetch` to `selfBaseUrl(req)/api/peloton/sync` rather than duplicating dedup orchestration. They forward the bearer token internally.
 - **Streamable HTTP only**, SSE transport disabled (`disableSse: true`) because we do not run Redis. The streamable HTTP transport is stateless and works on Vercel without external state.
 - **Token length floor of 16 chars** enforced in `isValidApiToken` so an empty / unset env never passes.

@@ -224,6 +224,32 @@ test('REST workout year filter uses the same inclusive/exclusive boundaries as t
   assert.equal((await route.GET(new Request('http://localhost/api/workouts?year=2026foo'))).status, 400)
 })
 
+test('REST workout periods expose Pacific dates and validate inclusive calendar ranges', async () => {
+  let where, reads = 0
+  const boundaryRide = { id: 'september', date: new Date('2026-10-01T05:02:50Z'), minutes: 15 }
+  const route = load('src/app/api/workouts/route.ts', {
+    '@/lib/prisma': { default: { workoutSession: { findMany: async args => { where = args.where; reads++; return [boundaryRide] } } } },
+    '@/lib/auth': { requireAuth: async () => null }, '@/lib/audit-log': { logAudit: async () => {} },
+  })
+  const get = query => route.GET(new Request(`http://localhost/api/workouts?${query}`))
+  const data = await (await get('year=2026&quarter=4&endDate=2026-12-06')).json()
+  assert.equal(where.date.gte.toISOString(), '2026-10-01T07:00:00.000Z')
+  assert.equal(where.date.lt.toISOString(), '2026-12-07T08:00:00.000Z')
+  assert.equal(data.timeZone, 'America/Los_Angeles')
+  assert.equal(data.workouts[0].workoutDate, '2026-09-30')
+  assert.equal(data.workouts[0].timeZone, data.timeZone)
+  assert.equal(data.workouts[0].date, '2026-10-01T05:02:50.000Z')
+  await get('startDate=2026-11-01&endDate=2026-11-01')
+  assert.equal(where.date.gte.toISOString(), '2026-11-01T07:00:00.000Z')
+  assert.equal(where.date.lt.toISOString(), '2026-11-02T08:00:00.000Z')
+  const validReads = reads
+  for (const query of ['quarter=4', 'year=2026&quarter=0', 'startDate=2026-02-30', 'endDate=',
+    'startDate=2026-12-07&endDate=2026-12-06', 'year=2026&quarter=4&endDate=2026-09-30']) {
+    assert.equal((await get(query)).status, 400, query)
+  }
+  assert.equal(reads, validReads)
+})
+
 test('measurement range API validates calendar days and includes the requested final day', async () => {
   let where
   const route = load('src/app/api/body-measurements/route.ts', {

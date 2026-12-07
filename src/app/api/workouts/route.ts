@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { requireAuth } from '@/lib/auth'
-import { yearRange } from '@/lib/calendar'
+import { TRACKER_TIME_ZONE, workoutDateRange, withWorkoutDate } from '@/lib/calendar'
 import { parseWorkoutDate } from '@/lib/workout-date'
 import { logAudit } from '@/lib/audit-log'
 import type { WorkoutSession as StoredWorkout } from '@prisma/client'
@@ -25,17 +25,20 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const yearParam = searchParams.get('year')
+    const quarterParam = searchParams.get('quarter')
 
     // Build optional year filter + always exclude soft-deleted rows
     // (set by /api/admin/dedupe-workouts and MCP delete_workout).
-    const where: { date?: { gte: Date; lt: Date }; deletedAt: null } = { deletedAt: null }
-    if (yearParam) {
-      const year = Number(yearParam)
-      if (Number.isInteger(year) && year >= 2020 && year <= 2100) {
-        where.date = yearRange(year)
-      } else {
-        return NextResponse.json({ error: 'year must be an integer between 2020 and 2100' }, { status: 400 })
-      }
+    const where: { date?: { gte?: Date; lt?: Date }; deletedAt: null } = { deletedAt: null }
+    try {
+      where.date = workoutDateRange({
+        year: yearParam !== null ? Number(yearParam) : undefined,
+        quarter: quarterParam !== null ? Number(quarterParam) : undefined,
+        startDate: searchParams.get('startDate') ?? undefined,
+        endDate: searchParams.get('endDate') ?? undefined,
+      })
+    } catch (error) {
+      return NextResponse.json({ error: error instanceof Error ? error.message : 'Invalid date filters' }, { status: 400 })
     }
 
     console.log('📊 Fetching workouts from database...', yearParam ? `(year=${yearParam})` : '(all)');
@@ -51,7 +54,7 @@ export async function GET(request: NextRequest) {
     console.log(`✅ Found ${workouts.length} workouts`)
     
     // Transform to match frontend expectations
-    const transformedWorkouts = workouts.map(workout => ({
+    const transformedWorkouts = workouts.map(workout => withWorkoutDate({
       id: workout.id,
       date: workout.date,
       source: workout.source,
@@ -64,7 +67,7 @@ export async function GET(request: NextRequest) {
       updatedAt: workout.updatedAt
     }))
 
-    return NextResponse.json({ workouts: transformedWorkouts })
+    return NextResponse.json({ workouts: transformedWorkouts, timeZone: TRACKER_TIME_ZONE })
   } catch (error) {
     console.error('Error fetching workouts:', error instanceof Error ? error.message : 'unknown')
     return NextResponse.json(

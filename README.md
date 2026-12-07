@@ -150,14 +150,33 @@ The app exposes a [Model Context Protocol](https://modelcontextprotocol.io) serv
 
 ### Tools exposed
 
-All tools return raw rows (no precomputed aggregates) so the agent can do its own analysis.
+Workout tools preserve recorded values and timestamps and add `workoutDate`
+(`YYYY-MM-DD`) and `timeZone` (`America/Los_Angeles`). Group workouts by
+`workoutDate`, never by the UTC date or the first ten characters of `date`.
+No precomputed aggregates or outdoor bonuses are applied to recorded minutes.
 
-- `list_workouts` — filter by year / source / activity / since / limit
+- `list_workouts` — filter by year / quarter / startDate / endDate / source / activity / since / limit
 - `get_workout` — fetch one row by ID
 - `create_workout`, `update_workout`, `delete_workout` — full CRUD on manual entries
 - `list_goals` — annual targets + derived weekly / quarterly values
 - `peloton_status`, `sync_peloton` — check connection, pull new workouts
 - `tonal_status`, `sync_tonal` — same for Tonal
+
+`year`, `quarter`, `startDate`, and `endDate` use Pacific calendar days,
+including daylight saving time. `quarter` (1–4) requires `year`. Both date
+endpoints are inclusive; the server converts `endDate` to the next Pacific
+midnight internally. Filters intersect; conflicting ranges and invalid dates
+return errors. `since` keeps its existing exact-timestamp meaning. For Q4
+through December 6, request:
+
+```json
+{"year": 2026, "quarter": 4, "endDate": "2026-12-06", "limit": 1000}
+```
+
+A ride at `2026-10-01T05:02:50.000Z` returns `workoutDate: "2026-09-30"`
+and belongs to Q3. Include the timezone and cutoff date when reporting totals.
+The list defaults to 100 rows (maximum 1000); a result reaching the limit may
+be incomplete, so split large requests into smaller calendar ranges.
 
 ### REST API with the same token
 
@@ -167,6 +186,11 @@ All tools return raw rows (no precomputed aggregates) so the agent can do its ow
 curl -H "Authorization: Bearer $MCP_API_TOKEN" \
      https://<your-app>.vercel.app/api/workouts?year=2025
 ```
+
+REST `GET /api/workouts` also accepts `year`, `quarter`, `startDate`, and
+`endDate` with the same Pacific-day rules, and includes `workoutDate` and
+`timeZone` on each workout plus a response-level `timeZone`. For example:
+`/api/workouts?year=2026&quarter=4&endDate=2026-12-06`.
 
 ## Peloton & Tonal Integration (Optional)
 

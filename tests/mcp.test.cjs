@@ -74,8 +74,79 @@ function fixture(limits = {}) {
     }
     return { res, body }
   }
-  return { rpc, audits, freeWeights, mutationCount: () => mutationCount }
+  return { rpc, audits, freeWeights, prisma, mutationCount: () => mutationCount }
 }
+
+test('MCP calendar filters exclude UTC boundary rides and return Pacific dates', async () => {
+  const { rpc, prisma } = fixture()
+  const rows = [
+    { id: 'q3', date: new Date('2026-10-01T05:02:50Z'), minutes: 15 },
+    { id: 'q4', date: new Date('2026-10-01T07:00:00Z'), minutes: 30 },
+    { id: 'last', date: new Date('2027-01-01T07:59:59Z'), minutes: 45 },
+    { id: 'next', date: new Date('2027-01-01T08:00:00Z'), minutes: 60 },
+  ]
+  let query
+  prisma.workoutSession.findMany = async args => {
+    query = args
+    return rows.filter(row => (!args.where.date?.gte || row.date >= args.where.date.gte) &&
+      (!args.where.date?.lt || row.date < args.where.date.lt))
+  }
+  const called = await rpc('tools/call', { name: 'list_workouts', arguments: { year: 2026, quarter: 4, limit: 1000 } })
+  assert.notEqual(called.body.result.isError, true)
+  const data = JSON.parse(called.body.result.content[0].text)
+  assert.equal(query.where.date.gte.toISOString(), '2026-10-01T07:00:00.000Z')
+  assert.equal(query.where.date.lt.toISOString(), '2027-01-01T08:00:00.000Z')
+  assert.equal(query.where.deletedAt, null)
+  assert.equal(query.take, 1000)
+  assert.equal(data.timeZone, 'America/Los_Angeles')
+  assert.deepEqual(data.workouts.map(row => [row.id, row.workoutDate]), [['q4', '2026-10-01'], ['last', '2026-12-31']])
+  assert.ok(data.workouts.every(row => row.timeZone === data.timeZone))
+  assert.equal(data.workouts.reduce((sum, row) => sum + row.minutes, 0), 75)
+
+  prisma.workoutSession.findUnique = async () => rows[0]
+  const single = await rpc('tools/call', { name: 'get_workout', arguments: { id: 'q3' } })
+  const workout = JSON.parse(single.body.result.content[0].text)
+  assert.equal(workout.date, '2026-10-01T05:02:50.000Z')
+  assert.equal(workout.workoutDate, '2026-09-30')
+  assert.equal(workout.timeZone, data.timeZone)
+})
+
+test('MCP inclusive calendar ranges handle DST and intersect exact since timestamps', async () => {
+  const { rpc, prisma } = fixture()
+  let query
+  prisma.workoutSession.findMany = async args => { query = args; return [] }
+  const call = arguments_ => rpc('tools/call', { name: 'list_workouts', arguments: arguments_ })
+  await call({ startDate: '2026-03-08', endDate: '2026-03-08' })
+  assert.equal(query.where.date.gte.toISOString(), '2026-03-08T08:00:00.000Z')
+  assert.equal(query.where.date.lt.toISOString(), '2026-03-09T07:00:00.000Z')
+  await call({ year: 2026, quarter: 4, startDate: '2026-11-01', endDate: '2026-11-01', since: '2026-11-01T08:30:00Z', source: 'Tonal', activity: 'Weight Lifting' })
+  assert.equal(query.where.date.gte.toISOString(), '2026-11-01T08:30:00.000Z')
+  assert.equal(query.where.date.lt.toISOString(), '2026-11-02T08:00:00.000Z')
+  assert.equal(query.where.source, 'Tonal')
+  assert.equal(query.where.activity, 'Weight Lifting')
+  await call({ year: 2026, quarter: 4, since: '2026-01-01T00:00:00Z' })
+  assert.equal(query.where.date.gte.toISOString(), '2026-10-01T07:00:00.000Z')
+  await call({})
+  assert.equal(query.where.date, undefined)
+})
+
+test('MCP rejects invalid dates and conflicting period filters before querying', async () => {
+  const { rpc, prisma } = fixture()
+  let reads = 0
+  prisma.workoutSession.findMany = async () => { reads++; return [] }
+  for (const args of [
+    { quarter: 4 }, { year: 2026, quarter: 5 },
+    { startDate: '2026-02-30' }, { endDate: '2026-13-01' },
+    { startDate: '2026-12-07T00:00:00Z' }, { startDate: '' },
+    { startDate: '2026-12-08', endDate: '2026-12-07' },
+    { year: 2026, quarter: 4, endDate: '2026-09-30' },
+    { year: 2026, since: '2027-01-01T08:00:00Z' },
+  ]) {
+    const called = await rpc('tools/call', { name: 'list_workouts', arguments: args })
+    assert.ok(called.body.error || called.body.result.isError, JSON.stringify(args))
+  }
+  assert.equal(reads, 0)
+})
 
 test('real MCP handler rejects missing or invalid bearer tokens', async () => {
   const { rpc } = fixture()

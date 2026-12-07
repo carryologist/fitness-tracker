@@ -1,4 +1,4 @@
-import { yearRange } from '@/lib/calendar'
+import { TRACKER_TIME_ZONE, workoutDateRange, withWorkoutDate } from '@/lib/calendar'
 import { createMcpHandler, withMcpAuth } from 'mcp-handler'
 import { z } from 'zod'
 import prisma from '@/lib/prisma'
@@ -52,13 +52,20 @@ const handler = createMcpHandler(
     server.registerTool(
       'list_workouts',
       {
-        description: 'List workout sessions as raw rows from the database. ' +
-          'Supports optional filters by year, source (e.g. "Peloton", "Tonal"), activity, a ' +
-          'since-date (ISO-8601), and limit. Default order is most recent first. ' +
-          'Returns raw row shape — no aggregation, no derived fields.',
+        description: 'List workout sessions with recorded values, workoutDate (YYYY-MM-DD), and timeZone. ' +
+          'Group by workoutDate, never by the UTC date in date. Year, quarter, startDate, and endDate ' +
+          'use America/Los_Angeles calendar days including DST; endDate is inclusive. ' +
+          'Quarter requires year. Filters intersect; since remains an exact ISO-8601 timestamp. ' +
+          'Most recent first; limited results may be incomplete. Minutes are recorded minutes, without outdoor bonus.',
         inputSchema: z.object({
           year: z.number().int().min(2020).max(2100).optional()
-            .describe('Calendar year filter (e.g. 2025).'),
+            .describe('Pacific calendar year filter (e.g. 2026). Required with quarter.'),
+          quarter: z.number().int().min(1).max(4).optional()
+            .describe('Pacific calendar quarter, 1–4. Requires year.'),
+          startDate: z.string().optional()
+            .describe('Inclusive first Pacific workout day, YYYY-MM-DD.'),
+          endDate: z.string().optional()
+            .describe('Inclusive last Pacific workout day, YYYY-MM-DD. Use a cutoff date for quarter-to-date.'),
           source: z.string().optional()
             .describe('Workout source, e.g. "Peloton", "Tonal", "Cannondale", "Gym".'),
           activity: z.string().optional()
@@ -69,7 +76,7 @@ const handler = createMcpHandler(
             .describe('Max rows to return (1-1000). Default 100.'),
         }),
       },
-      async ({ year, source, activity, since, limit }) => {
+      async ({ year, quarter, startDate, endDate, source, activity, since, limit }) => {
         const where: {
           date?: { gte?: Date; lt?: Date }
           source?: string
@@ -77,12 +84,10 @@ const handler = createMcpHandler(
           deletedAt: null
         } = { deletedAt: null }
 
-        if (year !== undefined) {
-          where.date = yearRange(year)
-        }
-        if (since) {
-          const sinceDate = new Date(since)
-          where.date = { ...(where.date ?? {}), gte: where.date?.gte && where.date.gte > sinceDate ? where.date.gte : sinceDate }
+        try {
+          where.date = workoutDateRange({ year, quarter, startDate, endDate, since })
+        } catch (error) {
+          return { content: [{ type: 'text', text: error instanceof Error ? error.message : 'Invalid date filters' }], isError: true }
         }
         if (source) where.source = source
         if (activity) where.activity = activity
@@ -98,8 +103,9 @@ const handler = createMcpHandler(
             type: 'text',
             text: JSON.stringify({
               count: rows.length,
-              filters: { year, source, activity, since, limit },
-              workouts: rows,
+              timeZone: TRACKER_TIME_ZONE,
+              filters: { year, quarter, startDate, endDate, source, activity, since, limit },
+              workouts: rows.map(withWorkoutDate),
             }, null, 2),
           }],
         }
@@ -109,7 +115,7 @@ const handler = createMcpHandler(
     server.registerTool(
       'get_workout',
       {
-        description: 'Fetch a single workout session by its database ID.',
+        description: 'Fetch a workout by ID, including its Pacific workoutDate and timeZone. Use workoutDate for calendar grouping.',
         inputSchema: z.object({ id: z.string().min(1).describe('Workout session ID (cuid).') }),
       },
       async ({ id }) => {
@@ -120,7 +126,7 @@ const handler = createMcpHandler(
             isError: true,
           }
         }
-        return { content: [{ type: 'text', text: JSON.stringify(row, null, 2) }] }
+        return { content: [{ type: 'text', text: JSON.stringify(withWorkoutDate(row), null, 2) }] }
       },
     )
 
@@ -156,7 +162,7 @@ const handler = createMcpHandler(
           },
         })
         if (req) await logAudit(req, null, 'mcp.create_workout', { id: created.id, source, activity })
-        return { content: [{ type: 'text', text: JSON.stringify({ workout: created }, null, 2) }] }
+        return { content: [{ type: 'text', text: JSON.stringify({ workout: withWorkoutDate(created) }, null, 2) }] }
       },
     )
 
@@ -194,7 +200,7 @@ const handler = createMcpHandler(
 
         const updated = await prisma.workoutSession.update({ where: { id, deletedAt: null }, data })
         if (req) await logAudit(req, null, 'mcp.update_workout', { id, fields: Object.keys(data) })
-        return { content: [{ type: 'text', text: JSON.stringify({ workout: updated }, null, 2) }] }
+        return { content: [{ type: 'text', text: JSON.stringify({ workout: withWorkoutDate(updated) }, null, 2) }] }
       },
     )
 
