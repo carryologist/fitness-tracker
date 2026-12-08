@@ -1,3 +1,4 @@
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
@@ -102,14 +103,14 @@ test('all chart views consume adjusted miles/minutes and an empty selected year 
     const data = renderer.root.findByType(chartMocks.LineChart).props.data
     assert.equal(data.reduce((sum, d) => sum + d.miles, 0), 15)
     assert.equal(data.reduce((sum, d) => sum + d.minutes, 0), 60)
-    renderer.unmount()
+    act(() => renderer.unmount())
   }
   let renderer
   await act(async () => { renderer = create(React.createElement(ProgressChart, { sessions: [], year: 2030 })) })
   const data = renderer.root.findByType(chartMocks.LineChart).props.data
   assert.equal(data.length, 12)
   assert.ok(data.every(d => d.label.includes('2030')))
-  renderer.unmount()
+  act(() => renderer.unmount())
 })
 
 function goalRoutes() {
@@ -165,7 +166,7 @@ test('goal modal resets between goals and reopening and previews the same target
   await act(async () => { renderer.update(React.createElement(GoalModal, { ...props, existingGoal: undefined, defaultYear: 2027 })) })
   assert.equal(renderer.root.findByProps({ id: 'goal-year' }).props.value, 2027)
   assert.equal(renderer.root.findByProps({ id: 'goal-name' }).props.value, '')
-  renderer.unmount()
+  act(() => renderer.unmount())
 })
 
 function text(node) {
@@ -196,7 +197,7 @@ test('monthly and overall summaries agree on outdoor credits; history sorts the 
   const history = table.root.findByType('tbody').findAllByType('tr')
   assert.equal(text(history[0].findAllByType('td')[1]), 'Peloton')
   assert.equal(text(history[1].findAllByType('td')[1]), 'Cannondale')
-  monthly.unmount(); summary.unmount(); table.unmount()
+  act(() => { monthly.unmount(); summary.unmount(); table.unmount() })
 })
 
 test('goal tracker selects a historical year and never renders NaN with zero targets', async () => {
@@ -209,7 +210,7 @@ test('goal tracker selects a historical year and never renders NaN with zero tar
   await act(async () => { annual.props.onClick() })
   assert.ok(text(renderer.toJSON()).includes('2025 Goal Progress'))
   assert.equal(/NaN|Infinity/.test(text(renderer.toJSON())), false)
-  renderer.unmount()
+  act(() => renderer.unmount())
 })
 
 test('REST workout year filter uses the same inclusive/exclusive boundaries as the dashboard', async () => {
@@ -222,6 +223,32 @@ test('REST workout year filter uses the same inclusive/exclusive boundaries as t
   assert.equal(where.date.gte.toISOString(), '2026-01-01T08:00:00.000Z')
   assert.equal(where.date.lt.toISOString(), '2027-01-01T08:00:00.000Z')
   assert.equal((await route.GET(new Request('http://localhost/api/workouts?year=2026foo'))).status, 400)
+})
+
+test('REST workout periods expose Pacific dates and validate inclusive calendar ranges', async () => {
+  let where, reads = 0
+  const boundaryRide = { id: 'september', date: new Date('2026-10-01T05:02:50Z'), minutes: 15 }
+  const route = load('src/app/api/workouts/route.ts', {
+    '@/lib/prisma': { default: { workoutSession: { findMany: async args => { where = args.where; reads++; return [boundaryRide] } } } },
+    '@/lib/auth': { requireAuth: async () => null }, '@/lib/audit-log': { logAudit: async () => {} },
+  })
+  const get = query => route.GET(new Request(`http://localhost/api/workouts?${query}`))
+  const data = await (await get('year=2026&quarter=4&endDate=2026-12-06')).json()
+  assert.equal(where.date.gte.toISOString(), '2026-10-01T07:00:00.000Z')
+  assert.equal(where.date.lt.toISOString(), '2026-12-07T08:00:00.000Z')
+  assert.equal(data.timeZone, 'America/Los_Angeles')
+  assert.equal(data.workouts[0].workoutDate, '2026-09-30')
+  assert.equal(data.workouts[0].timeZone, data.timeZone)
+  assert.equal(data.workouts[0].date, '2026-10-01T05:02:50.000Z')
+  await get('startDate=2026-11-01&endDate=2026-11-01')
+  assert.equal(where.date.gte.toISOString(), '2026-11-01T07:00:00.000Z')
+  assert.equal(where.date.lt.toISOString(), '2026-11-02T08:00:00.000Z')
+  const validReads = reads
+  for (const query of ['quarter=4', 'year=2026&quarter=0', 'startDate=2026-02-30', 'endDate=',
+    'startDate=2026-12-07&endDate=2026-12-06', 'year=2026&quarter=4&endDate=2026-09-30']) {
+    assert.equal((await get(query)).status, 400, query)
+  }
+  assert.equal(reads, validReads)
 })
 
 test('measurement range API validates calendar days and includes the requested final day', async () => {
@@ -254,7 +281,7 @@ test('clearing a numeric goal input does not render NaN and cannot save invalid 
   await act(async () => { await renderer.root.findByType('form').props.onSubmit({ preventDefault() {} }) })
   assert.equal(saves, 0)
   assert.ok(renderer.root.findByProps({ role: 'alert' }))
-  renderer.unmount()
+  act(() => renderer.unmount())
 })
 
 test('history bounds rendered rows, sorts all pages, resets filters and clamps after deletion', async () => {
@@ -281,5 +308,5 @@ test('history bounds rendered rows, sorts all pages, resets filters and clamps a
   })
   assert.equal(renderedRows().length, 10)
   assert.equal(table.root.findAllByType('nav').length, 0)
-  table.unmount()
+  act(() => table.unmount())
 })

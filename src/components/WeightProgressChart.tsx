@@ -118,7 +118,7 @@ export function WeightProgressChart({ measurements }: WeightProgressChartProps) 
             )}
             <Tooltip
               contentStyle={{ fontSize: 13, borderRadius: 8 }}
-              formatter={(value: number, name: string) => [value, name]}
+              formatter={(value, name) => [value ?? '—', name ?? '']}
             />
             <Legend wrapperStyle={{ fontSize: 12 }} />
             <Line

@@ -1,3 +1,4 @@
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
@@ -147,7 +148,7 @@ test('workout form waits for save and retains inputs and error on failure', asyn
   assert.equal(requestIds[0], requestIds[1])
   await act(async () => { await renderer.root.findByType('form').props.onSubmit() })
   assert.notEqual(requestIds[1], requestIds[2])
-  renderer.unmount()
+  act(() => renderer.unmount())
 })
 
 test('goal modal stays open and preserves values when save fails, closing only on success', async () => {
@@ -166,7 +167,7 @@ test('goal modal stays open and preserves values when save fails, closing only o
   await act(async () => { renderer.update(React.createElement(GoalModal, { ...props, onSubmit: async () => {} })) })
   await act(async () => { await renderer.root.findByType('form').props.onSubmit({ preventDefault() {} }) })
   assert.equal(closed, 1)
-  renderer.unmount()
+  act(() => renderer.unmount())
 })
 
 test('finished free-weight session survives refresh and failed saves, using one stable key and date', async () => {

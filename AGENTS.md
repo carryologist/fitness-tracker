@@ -6,7 +6,7 @@ Personal fitness tracking application with a Next.js web dashboard. Tracks worko
 
 ## Technology Stack
 
-- **Web**: Next.js 15 (App Router), React 18, TypeScript
+- **Web**: Next.js 16 (App Router), React 19, TypeScript
 - **Database**: PostgreSQL via Prisma ORM (Vercel Postgres)
 - **Authentication**: NextAuth.js v5 (Auth.js) with Google OAuth
 - **Styling**: Tailwind CSS
@@ -154,7 +154,7 @@ The app uses NextAuth.js v5 (Auth.js) with Google OAuth for authentication. All 
 
 ### Authentication Flow
 
-1. **Middleware** (`middleware.ts`) checks authentication status on every request
+1. **Proxy** (`proxy.ts`) checks authentication status on every request
 2. Unauthenticated users are redirected to `/login`
 3. `/login` page provides Google sign-in button
 4. OAuth handled by NextAuth.js at `/api/auth/[...nextauth]`
@@ -164,7 +164,7 @@ The app uses NextAuth.js v5 (Auth.js) with Google OAuth for authentication. All 
 ### Key Files
 
 - `auth.ts` - NextAuth.js configuration
-- `middleware.ts` - Route protection
+- `proxy.ts` - Route protection
 - `src/app/api/auth/[...nextauth]/route.ts` - Auth API handlers
 - `src/app/login/page.tsx` - Custom sign-in page
 - `src/components/AuthHeader.tsx` - User info and sign-out UI
@@ -187,17 +187,17 @@ The app ships an MCP server at `/api/mcp/mcp` (streamable HTTP transport) so age
 
 Set `MCP_API_TOKEN` in env (`openssl rand -hex 32`, must be >= 16 chars). Send it as `Authorization: Bearer $MCP_API_TOKEN`.
 
-The same token also unlocks the existing REST routes (`/api/workouts`, `/api/goals`, `/api/peloton/*`, `/api/tonal/*`) so scripts and agents can use them without a NextAuth session cookie. The middleware (`middleware.ts`) accepts either a session OR the bearer token for `/api/*` paths.
+The same token also unlocks the existing REST routes (`/api/workouts`, `/api/goals`, `/api/peloton/*`, `/api/tonal/*`) so scripts and agents can use them without a NextAuth session cookie. The request proxy (`proxy.ts`) accepts either a session OR the bearer token for `/api/*` paths.
 
 ### Files
 
 - `src/app/api/mcp/[transport]/route.ts` - tool definitions + `withMcpAuth` wrapper
 - `src/lib/api-auth.ts` - `extractBearerToken`, `isValidApiToken` (timing-safe compare)
-- `middleware.ts` - lets `/api/mcp` through (route polices itself) and accepts bearer tokens for `/api/*`
+- `proxy.ts` - lets `/api/mcp` through (route polices itself) and accepts bearer tokens for `/api/*`
 
 ### Design Choices
 
-- **Raw rows, no precomputed aggregates.** Tools return database rows so the agent can do its own analysis. Add aggregating tools only if a specific agent struggles with the raw-data path.
+- **Recorded values, explicit calendar dates, no precomputed aggregates.** Workout tools preserve stored timestamps and values and add `workoutDate` and `timeZone`. Group by `workoutDate` in `America/Los_Angeles`, never the UTC date. Use server-side `year`/`quarter` or inclusive `startDate`/`endDate` filters and state the cutoff date when reporting totals. Add aggregating tools only if a specific agent struggles with the raw-data path.
 - **Sync tools wrap existing REST endpoints** via `fetch` to `selfBaseUrl(req)/api/peloton/sync` rather than duplicating dedup orchestration. They forward the bearer token internally.
 - **Streamable HTTP only**, SSE transport disabled (`disableSse: true`) because we do not run Redis. The streamable HTTP transport is stateless and works on Vercel without external state.
 - **Token length floor of 16 chars** enforced in `isValidApiToken` so an empty / unset env never passes.

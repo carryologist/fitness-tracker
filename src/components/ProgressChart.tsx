@@ -291,9 +291,9 @@ export function ProgressChart({ year,
                 borderRadius: '0.375rem'
               }}
               labelStyle={{ color: colors.text }}
-              formatter={(value: number, name: string) => {
+              formatter={(value, name) => {
                 // Format the value using our formatNumber utility
-                const formattedValue = formatNumber(value)
+                const formattedValue = typeof value === 'number' ? formatNumber(value) : String(value ?? '—')
                 
                 // Add appropriate suffix for weight
                 if (name === 'Weight Lifted (lbs)') {
