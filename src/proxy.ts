@@ -7,9 +7,8 @@ import { getToken } from "next-auth/jwt"
  * timing side-channels.
  *
  * F-11: Intentional duplicate of `src/lib/api-auth.ts#timingSafeEqual`.
- * Middleware runs on the Edge runtime and cannot import the Node-only
- * `crypto.timingSafeEqual`, and edge bundles complain about pulling in
- * server modules. If you change either copy, change BOTH.
+ * Retain the existing comparison during the migration to Node-based Proxy.
+ * If you change either copy, change BOTH.
  */
 function timingSafeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false
@@ -40,13 +39,9 @@ function hasValidApiToken(req: NextRequest): boolean {
  * cryptographic check NextAuth itself uses — decodes the JWE with
  * NEXTAUTH_SECRET (or AUTH_SECRET) and validates expiry / signature.
  *
- * IMPORTANT: middleware does NOT import `auth` from `../auth` because
- * that would pull the entire NextAuth config (including the Google
- * provider) into the Edge bundle. The Google provider reads
- * GOOGLE_CLIENT_ID at module load; if the Edge runtime instantiates
- * it without env access, NextAuth permanently caches client_id=undefined
- * and Google sign-in breaks with "Error 401: invalid_client". Keep
- * middleware lean — it only needs the session check.
+ * Proxy only imports JWT verification, keeping provider initialization
+ * inside the auth route. It runs on Node.js in Next.js 16, which also
+ * supports the compression APIs used by the current JWT dependency.
  */
 async function hasValidSession(req: NextRequest): Promise<boolean> {
   const secret = process.env.NEXTAUTH_SECRET ?? process.env.AUTH_SECRET
@@ -74,7 +69,7 @@ async function hasValidSession(req: NextRequest): Promise<boolean> {
   return false
 }
 
-export async function middleware(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const { nextUrl } = req
 
   // Public paths that don't require authentication.
@@ -116,7 +111,7 @@ export const config = {
      * F-03 hardening: anchored exclusions instead of a trailing-extension
      * catch-all. We only skip _next internals and the favicon. Static
      * assets under /public are served by Next.js's own asset handler
-     * before middleware runs, so they don't need their own exclusion.
+     * before Proxy runs, so they don't need their own exclusion.
      */
     '/((?!_next/static|_next/image|favicon\\.ico).*)',
   ],

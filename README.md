@@ -15,7 +15,7 @@ Personal fitness tracking application with workout logging, goal setting, progre
 
 ## Tech Stack
 
-- **Frontend**: Next.js 15 (App Router), React 18, TypeScript, Tailwind CSS
+- **Frontend**: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS
 - **Backend**: Next.js API Routes, Prisma ORM
 - **Database**: PostgreSQL (Vercel Postgres)
 - **Authentication**: NextAuth.js v5 with Google OAuth
@@ -250,7 +250,7 @@ src/
 prisma/
 └── schema.prisma         # Database schema
 auth.ts                   # NextAuth.js configuration
-middleware.ts             # Route protection
+proxy.ts                  # Route protection
 ```
 
 ## Deployment

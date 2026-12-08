@@ -1,3 +1,4 @@
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
@@ -102,14 +103,14 @@ test('all chart views consume adjusted miles/minutes and an empty selected year 
     const data = renderer.root.findByType(chartMocks.LineChart).props.data
     assert.equal(data.reduce((sum, d) => sum + d.miles, 0), 15)
     assert.equal(data.reduce((sum, d) => sum + d.minutes, 0), 60)
-    renderer.unmount()
+    act(() => renderer.unmount())
   }
   let renderer
   await act(async () => { renderer = create(React.createElement(ProgressChart, { sessions: [], year: 2030 })) })
   const data = renderer.root.findByType(chartMocks.LineChart).props.data
   assert.equal(data.length, 12)
   assert.ok(data.every(d => d.label.includes('2030')))
-  renderer.unmount()
+  act(() => renderer.unmount())
 })
 
 function goalRoutes() {
@@ -165,7 +166,7 @@ test('goal modal resets between goals and reopening and previews the same target
   await act(async () => { renderer.update(React.createElement(GoalModal, { ...props, existingGoal: undefined, defaultYear: 2027 })) })
   assert.equal(renderer.root.findByProps({ id: 'goal-year' }).props.value, 2027)
   assert.equal(renderer.root.findByProps({ id: 'goal-name' }).props.value, '')
-  renderer.unmount()
+  act(() => renderer.unmount())
 })
 
 function text(node) {
@@ -196,7 +197,7 @@ test('monthly and overall summaries agree on outdoor credits; history sorts the 
   const history = table.root.findByType('tbody').findAllByType('tr')
   assert.equal(text(history[0].findAllByType('td')[1]), 'Peloton')
   assert.equal(text(history[1].findAllByType('td')[1]), 'Cannondale')
-  monthly.unmount(); summary.unmount(); table.unmount()
+  act(() => { monthly.unmount(); summary.unmount(); table.unmount() })
 })
 
 test('goal tracker selects a historical year and never renders NaN with zero targets', async () => {
@@ -209,7 +210,7 @@ test('goal tracker selects a historical year and never renders NaN with zero tar
   await act(async () => { annual.props.onClick() })
   assert.ok(text(renderer.toJSON()).includes('2025 Goal Progress'))
   assert.equal(/NaN|Infinity/.test(text(renderer.toJSON())), false)
-  renderer.unmount()
+  act(() => renderer.unmount())
 })
 
 test('REST workout year filter uses the same inclusive/exclusive boundaries as the dashboard', async () => {
@@ -280,7 +281,7 @@ test('clearing a numeric goal input does not render NaN and cannot save invalid 
   await act(async () => { await renderer.root.findByType('form').props.onSubmit({ preventDefault() {} }) })
   assert.equal(saves, 0)
   assert.ok(renderer.root.findByProps({ role: 'alert' }))
-  renderer.unmount()
+  act(() => renderer.unmount())
 })
 
 test('history bounds rendered rows, sorts all pages, resets filters and clamps after deletion', async () => {
@@ -307,5 +308,5 @@ test('history bounds rendered rows, sorts all pages, resets filters and clamps a
   })
   assert.equal(renderedRows().length, 10)
   assert.equal(table.root.findAllByType('nav').length, 0)
-  table.unmount()
+  act(() => table.unmount())
 })

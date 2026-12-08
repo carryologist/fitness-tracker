@@ -4,10 +4,10 @@ import type { NextRequest } from 'next/server'
  * Helpers for the personal access token path used by `/api/mcp` and by
  * agent / script callers of the REST API.
  *
- * The middleware (`middleware.ts`) is the authoritative gate: it accepts
+ * The request proxy (`proxy.ts`) is the authoritative gate: it accepts
  * either a NextAuth session OR `Authorization: Bearer $MCP_API_TOKEN`.
  * These helpers exist so that the MCP route handler can independently
- * verify the token (the MCP path is allow-listed in middleware and must
+ * verify the token (the MCP path is allow-listed in Proxy and must
  * police itself).
  */
 
@@ -15,9 +15,8 @@ import type { NextRequest } from 'next/server'
  * Constant-time string comparison to avoid timing side-channels on the
  * personal access token.
  *
- * F-11: Intentional duplicate of `middleware.ts#timingSafeEqual` (edge
- * runtime cannot import Node's crypto.timingSafeEqual). If you change
- * either copy, change BOTH.
+ * F-11: Legacy duplicate of `proxy.ts#timingSafeEqual`, retained during
+ * the migration to Node-based Proxy. If you change either copy, change BOTH.
  */
 function timingSafeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false
